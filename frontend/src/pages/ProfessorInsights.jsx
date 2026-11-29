@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import "./ProfessorInsights.css";
 
@@ -113,7 +113,7 @@ export default function ProfessorInsights() {
     return () => controller.abort();
   }, [weeks, navigate]);
 
-  async function loadRealPreview() {
+  const loadRealPreview = useCallback(async () => {
     setPreviewError("");
     try {
       const token = localStorage.getItem("professor_token");
@@ -136,7 +136,12 @@ export default function ProfessorInsights() {
     } catch (error) {
       setPreviewError(error.message);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    loadRealPreview();
+  }, [loadRealPreview]);
 
   return (
     <div className="pi-page">

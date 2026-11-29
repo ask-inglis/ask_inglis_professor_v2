@@ -37,18 +37,17 @@ def build_insights_preview_router(
         ):
             raise HTTPException(status_code=404)
 
-        path = (
-            Path(__file__).resolve().parents[1]
-            / "local_preview"
-            / "real_analytics.json"
+        from app.services.student_feedback_client import (
+            FeedbackClientError,
+            get_student_feedback_client,
         )
 
         try:
-            if path.stat().st_size > 8192:
-                raise ValueError("Oversized preview")
-            data = json.loads(path.read_text())
-        except (OSError, ValueError):
-            raise HTTPException(status_code=404)
+            data = get_student_feedback_client()._request(
+                "GET", "/admin/insights/live-preview"
+            )
+        except FeedbackClientError:
+            raise HTTPException(status_code=502, detail="Live preview unavailable")
 
         if data.get("status") != "internal_preview_only":
             raise HTTPException(status_code=404)
