@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./ProfessorInsights.css";
-import InsightsDemoCharts from "./InsightsDemoCharts";
 
 const API_URL =
   import.meta.env.VITE_PROFESSOR_API_URL ||
@@ -43,7 +42,8 @@ export default function ProfessorInsights() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showDemo, setShowDemo] = useState(false);
+  const [realPreview, setRealPreview] = useState(null);
+  const [previewError, setPreviewError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -113,6 +113,31 @@ export default function ProfessorInsights() {
     return () => controller.abort();
   }, [weeks, navigate]);
 
+  async function loadRealPreview() {
+    setPreviewError("");
+    try {
+      const token = localStorage.getItem("professor_token");
+      if (!token) throw new Error("Professor login required");
+
+      const response = await fetch(
+        `${API_URL}/professor/insights/local-preview`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (!response.ok) throw new Error("Local preview unavailable");
+
+      const data = await response.json();
+
+      if (data.status !== "internal_preview_only") {
+        throw new Error("Unexpected preview response");
+      }
+
+      setRealPreview(data);
+    } catch (error) {
+      setPreviewError(error.message);
+    }
+  }
+
   return (
     <div className="pi-page">
       <div className="pi-shell">
@@ -159,19 +184,212 @@ export default function ProfessorInsights() {
         </section>
 
         {import.meta.env.DEV && (
-          <div style={{ marginBottom: 22 }}>
-            <button
-              type="button"
-              className="pi-back"
-              onClick={() => setShowDemo((current) => !current)}
-            >
-              {showDemo
-                ? "Hide Sample Analytics"
-                : "Preview Sample Analytics"}
+          <section className="pi-message" style={{ marginBottom: 20 }}>
+            <button type="button" onClick={loadRealPreview}>
+              Load Real Analytics Preview
             </button>
 
-            {showDemo && <InsightsDemoCharts weeks={weeks} />}
-          </div>
+            {previewError && <p role="alert">{previewError}</p>}
+
+            {realPreview && (
+              <>
+              <div style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
+                gap: 18,
+                marginTop: 20
+              }}>
+                <section style={{
+                  padding: 20,
+                  background: "#102840",
+                  border: "1px solid #2b4b68",
+                  borderRadius: 16
+                }}>
+                <h2>Actual Topic Activity</h2>
+                <p>Interaction bands — not unique student counts.</p>
+
+                {realPreview.topics.map((topic) => {
+                  const widths = {
+                    low: "25%",
+                    moderate: "50%",
+                    high: "75%",
+                    very_high: "100%",
+                  };
+
+                  return (
+                    <div key={topic.lecture} style={{ marginBottom: 16 }}>
+                      <div style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        marginBottom: 6
+                      }}>
+                        <span>{topic.lecture.replaceAll("_", " ")}</span>
+                        <strong>
+                          {topic.activity_level.replaceAll("_", " ").toUpperCase()}
+                        </strong>
+                      </div>
+                      <div style={{
+                        height: 10,
+                        background: "#203e57",
+                        borderRadius: 10,
+                        overflow: "hidden"
+                      }}>
+                        <div style={{
+                          height: "100%",
+                          width: widths[topic.activity_level],
+                          background: "#69d6cf",
+                          borderRadius: 10
+                        }} />
+                      </div>
+                    </div>
+                  );
+                })}
+
+                </section>
+                <section style={{
+                  padding: 20,
+                  background: "#102840",
+                  border: "1px solid #2b4b68",
+                  borderRadius: 16
+                }}>
+                <h2>Actual Quiz Engagement</h2>
+                <p>Attempt bands only — not student performance rates.</p>
+
+                {realPreview.quizzes.map((quiz) => {
+                  const widths = {
+                    low: "25%",
+                    moderate: "50%",
+                    high: "75%",
+                    very_high: "100%",
+                  };
+
+                  return (
+                    <div key={quiz.lecture} style={{ marginBottom: 16 }}>
+                      <div style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        marginBottom: 6
+                      }}>
+                        <span>{quiz.lecture.replaceAll("_", " ")}</span>
+                        <strong>
+                          {quiz.attempt_level.replaceAll("_", " ").toUpperCase()}
+                        </strong>
+                      </div>
+                      <div style={{
+                        height: 10,
+                        background: "#203e57",
+                        borderRadius: 10,
+                        overflow: "hidden"
+                      }}>
+                        <div style={{
+                          height: "100%",
+                          width: widths[quiz.attempt_level],
+                          background: "#ed9c78",
+                          borderRadius: 10
+                        }} />
+                      </div>
+                    </div>
+                  );
+                })}
+                </section>
+              </div>
+
+              <section style={{
+                marginTop: 18,
+                padding: 24,
+                background: "#102840",
+                border: "1px solid #2b4b68",
+                borderRadius: 17
+              }}>
+                <h2>Actual Weekly Learning Activity</h2>
+                <p>Real interaction activity bands across completed weeks.</p>
+
+                {(() => {
+                  const trends = realPreview.weekly_trends || [];
+                  const levels = { low: 1, moderate: 2, high: 3, very_high: 4 };
+                  const x = (i) => 40 + i * (520 / Math.max(1, trends.length - 1));
+                  const y = (level) => 190 - level * 38;
+
+                  const formatWeek = (value) => {
+                    const [year, week] = value.split("-W").map(Number);
+                    const jan4 = new Date(Date.UTC(year, 0, 4));
+                    const monday = new Date(jan4);
+                    monday.setUTCDate(
+                      jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7)
+                      + (week - 1) * 7
+                    );
+                    return monday.toLocaleDateString("en-US", {
+                      month: "short", day: "numeric", timeZone: "UTC"
+                    });
+                  };
+
+                  const points = trends
+                    .map((row, i) => ({
+                      x: x(i),
+                      y: levels[row.activity_level]
+                        ? y(levels[row.activity_level]) : null
+                    }));
+
+                  return (
+                    <div style={{ marginTop: 24 }}>
+                      <svg viewBox="0 0 600 230"
+                        role="img"
+                        aria-label="Real weekly activity bands; suppressed periods omitted"
+                        style={{ width: "100%" }}>
+                        {[1, 2, 3, 4].map((level) => (
+                          <g key={level}>
+                            <line x1="40" x2="570"
+                              y1={y(level)} y2={y(level)}
+                              stroke="#31516a" strokeDasharray="5 5" />
+                            <text x="4" y={y(level) + 4}
+                              fill="#aac9db" fontSize="11">
+                              {["", "Low", "Mod", "High", "V.High"][level]}
+                            </text>
+                          </g>
+                        ))}
+                        {points.slice(1).map((p, i) => {
+                          const prev = points[i];
+                          return p.y !== null && prev.y !== null ? (
+                            <line key={i}
+                              x1={prev.x} y1={prev.y}
+                              x2={p.x} y2={p.y}
+                              stroke="#69d6cf" strokeWidth="3" />
+                          ) : null;
+                        })}
+                        {points.map((p, i) => p.y !== null ? (
+                          <circle key={i} cx={p.x} cy={p.y}
+                            r="5" fill="#69d6cf" />
+                        ) : null)}
+                      </svg>
+                      <div style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                        gap: 8, textAlign: "center", fontSize: 12
+                      }}>
+                        {trends.map((row) => (
+                          <div key={row.week}>
+                            <strong>{formatWeek(row.week)}</strong>
+                            <div style={{ color: "#aac9db" }}>
+                              {row.activity_level.replaceAll("_", " ").toUpperCase()}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <p style={{ color: "#aac9db", fontSize: 12 }}>
+                  Bar heights represent activity categories, not exact
+                  interaction counts. Suppressed weeks are not zero.
+                </p>
+              </section>
+              </>
+            )}
+          </section>
         )}
 
         {loading ? (
@@ -211,10 +429,12 @@ export default function ProfessorInsights() {
               </div>
             </div>
 
-            <div className="pi-message">
-              Detailed topic, quiz, and weekly statistics are
-              not included in this reporting snapshot.
-            </div>
+            {!realPreview && (
+              <div className="pi-message">
+                Detailed topic, quiz, and weekly statistics are
+                not included in this reporting snapshot.
+              </div>
+            )}
           </>
         ) : (
           <>
