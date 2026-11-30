@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import "./ProfessorInsights.css";
+import { adaptApprovedInsights } from "../utils/insightsReportAdapter";
 
 const API_URL =
   import.meta.env.VITE_PROFESSOR_API_URL ||
@@ -43,6 +44,11 @@ export default function ProfessorInsights() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [realPreview, setRealPreview] = useState(null);
+
+  // Approved production data takes priority over local preview.
+  const approvedCharts = adaptApprovedInsights(report);
+  const chartData = approvedCharts ||
+    (import.meta.env.DEV ? realPreview : null);
   const [previewError, setPreviewError] = useState("");
 
   useEffect(() => {
@@ -85,6 +91,8 @@ export default function ProfessorInsights() {
           data?.status === "insufficient_anonymous_data" &&
           data?.privacy?.contributor_verification === "unavailable";
 
+        const approved = adaptApprovedInsights(data);
+
         const snapshot =
           data?.status === "reviewed_snapshot_candidate" &&
           data?.weeks_requested === 4 &&
@@ -94,7 +102,7 @@ export default function ProfessorInsights() {
 
         if (
           data?.privacy?.individual_data_exposed !== false ||
-          (!withheld && !snapshot)
+          (!withheld && !snapshot && !approved)
         ) {
           throw new Error("Unexpected Insights privacy response.");
         }
@@ -188,15 +196,18 @@ export default function ProfessorInsights() {
           </label>
         </section>
 
-        {import.meta.env.DEV && (
+        {chartData && (
           <section className="pi-message" style={{ marginBottom: 20 }}>
-            <button type="button" onClick={loadRealPreview}>
-              Load Real Analytics Preview
-            </button>
+            {import.meta.env.DEV && (
+              <>
+                <button type="button" onClick={loadRealPreview}>
+                  Load Real Analytics Preview
+                </button>
+                {previewError && <p role="alert">{previewError}</p>}
+              </>
+            )}
 
-            {previewError && <p role="alert">{previewError}</p>}
-
-            {realPreview && (
+            {chartData && (
               <>
               <div style={{
                 display: "grid",
@@ -214,7 +225,7 @@ export default function ProfessorInsights() {
                 <h2>Actual Topic Activity</h2>
                 <p>Interaction bands — not unique student counts.</p>
 
-                {realPreview.topics.map((topic) => {
+                {chartData.topics.map((topic) => {
                   const widths = {
                     low: "25%",
                     moderate: "50%",
@@ -262,7 +273,7 @@ export default function ProfessorInsights() {
                 <h2>Actual Quiz Engagement</h2>
                 <p>Attempt bands only — not student performance rates.</p>
 
-                {realPreview.quizzes.map((quiz) => {
+                {chartData.quizzes.map((quiz) => {
                   const widths = {
                     low: "25%",
                     moderate: "50%",
@@ -313,7 +324,7 @@ export default function ProfessorInsights() {
                 <p>Real interaction activity bands across completed weeks.</p>
 
                 {(() => {
-                  const trends = realPreview.weekly_trends || [];
+                  const trends = chartData.weekly_trends || [];
                   const levels = { low: 1, moderate: 2, high: 3, very_high: 4 };
                   const x = (i) => 40 + i * (520 / Math.max(1, trends.length - 1));
                   const y = (level) => 190 - level * 38;
