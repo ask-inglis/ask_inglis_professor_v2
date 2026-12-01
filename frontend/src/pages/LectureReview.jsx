@@ -26,10 +26,7 @@ import {
 
 
 
-const BACKEND_URL =
-
-  "http://127.0.0.1:8000";
-
+const BACKEND_URL = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 
 
@@ -2611,7 +2608,7 @@ function LectureReview({ mode = "documents" }) {
 
           </div>
 
-          <img src="/images/anatomy-hero.webp" alt="Illustration of human anatomy" className="lecture-hero-art" />
+          <img src={`${import.meta.env.BASE_URL}images/anatomy-hero.webp`} alt="Illustration of human anatomy" className="lecture-hero-art" />
 
         </section>
 
