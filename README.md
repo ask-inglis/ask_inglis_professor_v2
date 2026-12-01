@@ -181,7 +181,7 @@ The time range is 4, 8 or 12 weeks.
 - The professor backend calls the student chatbot's `GET /admin/insights/keywords` with the shared admin key. The key stays on the server and never reaches the browser. The portal must run with `STUDENT_FEEDBACK_MODE=live`, because Insights refuses to run in mock mode.
 - `keyword_insights_client.py` checks the answer before it goes on. It accepts only the expected fields, anatomy terms in a safe format, lecture names without emails, brackets or markup, and privacy flags that say no student data is exposed. Anything else is refused with a 502 error.
 - The chatbot builds the report in `insights_keyword_publication.py`. A term is counted only if it is in the approved list in `insights_keywords.py`, or it appears in bold in an answer, appears in the student's question, and is made of words the lecture notes use. A name or other detail a student typed is not in the notes, so it is never shown.
-- A term or lecture is shown only after 5 mentions (`INSIGHTS_KEYWORD_MIN_COUNT`). Results are cached for 10 minutes. The report reads the chat log for the last 12 weeks at most, including the copy in the private notes repo.
+- A term or lecture is shown only after 5 mentions. Results are cached for 10 minutes. The report reads the chat log for the last 12 weeks at most, including the copy in the private notes repo.
 
 **Limits to know**
 
@@ -190,13 +190,11 @@ The time range is 4, 8 or 12 weeks.
 - Quiz requests are found by words such as "quiz" or "practice question" in the question, so a few can be missed.
 - Without `INSIGHTS_START_DATE`, old test questions in the notes repo are counted too.
 
-**Settings (chatbot `backend/.env`, both optional)**
+**Setting (chatbot `backend/.env`, optional)**
 
 ```dotenv
 # Ignore questions logged before this day (YYYY-MM-DD), for example to skip old test data
 INSIGHTS_START_DATE=
-# A term or lecture is shown only after this many mentions (default 5)
-INSIGHTS_KEYWORD_MIN_COUNT=5
 ```
 
 The portal needs no Insights settings of its own.
@@ -592,9 +590,9 @@ ADMIN_API_KEY=YOUR_ADMIN_API_KEY
 PUBLIC_BASE_URL=http://127.0.0.1:8002
 ALLOWED_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
 TRUSTED_PROXY_HOPS=0
+
 # Optional: Professor Insights (see section 3.7)
 # INSIGHTS_START_DATE=2026-12-01
-# INSIGHTS_KEYWORD_MIN_COUNT=5
 ```
 
 Use the private-key formatting documented in the Student Chatbot's `.env.example`.
@@ -1030,7 +1028,7 @@ Do not touch containers that belong to other projects on the droplet.
 
 ### Professor login
 
-The professor login is an email and a password. The first account is created from `INITIAL_PROFESSOR_EMAIL` and `INITIAL_PROFESSOR_PASSWORD` in `backend/.env` using `create_initial_data.py`. To set a new password, use `reset_professor_password.py`. After the password is changed, remove `INITIAL_PROFESSOR_PASSWORD` from `backend/.env`.
+The professor login is an email and a password. The first account is created from `INITIAL_PROFESSOR_EMAIL` and `INITIAL_PROFESSOR_PASSWORD` in `backend/.env` using `create_initial_data.py`. After the first successful login, remove `INITIAL_PROFESSOR_PASSWORD` from `backend/.env`. The portal has no password reset, so a forgotten password has to be changed in the database by a developer.
 
 ### Keep the data safe
 
