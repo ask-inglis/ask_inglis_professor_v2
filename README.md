@@ -161,22 +161,59 @@ After reviewing the lecture material, professors can generate and download a rev
 
 ### 3.7 Learning Insights
 
-The Learning Insights page (`/professor/insights`) shows course-wide student activity without exposing any individual student, question or conversation.
+The Learning Insights page (`/professor/insights`) shows which anatomy topics students ask about, counted from the masked chat log. It never shows a question, an answer or a conversation.
+
+**The five cards**
+
+| Card | What it shows |
+|---|---|
+| Frequently Asked Topics | Approved anatomy terms by number of mentions, and the lectures cited in answers |
+| Quiz Performance | Quiz requests by topic. Requests only: quiz scores are not recorded |
+| Dissection Guide Analytics | Dissection guide requests by topic |
+| Learning Gaps | Topics asked about in at least 3 different weeks. A prompt for teaching review, not a measure of difficulty |
+| Teaching Recommendations | Plain sentences built only from the counts above |
+
+The time range is 4, 8 or 12 weeks.
 
 **How it works**
 
-- The browser calls `GET /professor/insights/summary?weeks=4` on the professor backend. The call needs the professor login token.
-- The professor backend calls the student chatbot's `/admin/insights` route with the shared admin key. The key stays on the server and never reaches the browser.
-- `student_feedback_client.py` checks the answer before it goes on. It accepts only two kinds of report:
-  1. `insufficient_anonymous_data`: every section is withheld.
-  2. `reviewed_snapshot_candidate`: one course-activity level for four completed weeks. The topic, quiz, guide, learning-gap and weekly sections stay empty.
-- Anything else is refused with a 502 error. This includes an `approved_aggregate_report`, because showing detailed topic, quiz or weekly statistics needs a separately reviewed reporting contract and approval from Dr. Inglis's side.
+- The browser calls `GET /professor/insights/keywords?weeks=4` on the professor backend. The call needs the professor login token.
+- The professor backend calls the student chatbot's `GET /admin/insights/keywords` with the shared admin key. The key stays on the server and never reaches the browser. The portal must run with `STUDENT_FEEDBACK_MODE=live`, because Insights refuses to run in mock mode.
+- `keyword_insights_client.py` checks the answer before it goes on. It accepts only the expected fields, anatomy terms in a safe format, lecture names without emails, brackets or markup, and privacy flags that say no student data is exposed. Anything else is refused with a 502 error.
+- The chatbot builds the report in `insights_keyword_publication.py`. A term is counted only if it is in the approved list in `insights_keywords.py`, or it appears in bold in an answer, appears in the student's question, and is made of words the lecture notes use. A name or other detail a student typed is not in the notes, so it is never shown.
+- A term or lecture is shown only after 5 mentions (`INSIGHTS_KEYWORD_MIN_COUNT`). Results are cached for 10 minutes. The report reads the chat log for the last 12 weeks at most, including the copy in the private notes repo.
 
-**Why details are withheld.** The student chatbot has no login, so the app cannot verify that a minimum number of different students (10) contributed to a figure. Until that can be shown, the page says so instead of showing numbers.
+**Limits to know**
 
-**Dev-only preview.** `GET /professor/insights/local-preview` returns activity bands (low, moderate, high, very high) per lecture and per week. It works only when `INSIGHTS_LOCAL_PREVIEW=1` is set, the request comes from the same computer, and the frontend runs in dev mode (`npm run dev`). It never works on the live site. Bands are interaction levels, not student counts or scores.
+- Counts are mentions, not students. The chatbot has no login, so the number of different students cannot be known.
+- Chat logs mask emails and long digit strings only. Names are not masked, which is why only approved terms are shown.
+- Quiz requests are found by words such as "quiz" or "practice question" in the question, so a few can be missed.
+- Without `INSIGHTS_START_DATE`, old test questions in the notes repo are counted too.
 
-**To show detailed statistics on the live site later**, all of these are needed: an approved reporting contract, a chatbot `/admin/insights` response that returns an `approved_aggregate_report`, the validation in `get_insights` extended to accept it, and the frontend adapter `insightsReportAdapter.js` (already written for that format).
+**Settings (chatbot `backend/.env`, both optional)**
+
+```dotenv
+# Ignore questions logged before this day (YYYY-MM-DD), for example to skip old test data
+INSIGHTS_START_DATE=
+# A term or lecture is shown only after this many mentions (default 5)
+INSIGHTS_KEYWORD_MIN_COUNT=5
+```
+
+The portal needs no Insights settings of its own.
+
+**Files**
+
+```text
+Portal:  backend/app/professor_insights_routes.py
+         backend/app/services/keyword_insights_client.py
+         frontend/src/pages/ProfessorInsights.jsx (and .css)
+         tests/test_keyword_insights.py
+Chatbot: backend/insights_keyword_publication.py
+         backend/insights_keywords.py
+         backend/test_insights_keyword_publication.py
+```
+
+**To show quiz wrong-answer rates later**, the chatbot would need to record each quiz answer. The `insights.py` usage record in the chatbot already counts missed quiz questions per lecture, which is a possible starting point.
 
 ---
 
@@ -555,6 +592,9 @@ ADMIN_API_KEY=YOUR_ADMIN_API_KEY
 PUBLIC_BASE_URL=http://127.0.0.1:8002
 ALLOWED_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
 TRUSTED_PROXY_HOPS=0
+# Optional: Professor Insights (see section 3.7)
+# INSIGHTS_START_DATE=2026-12-01
+# INSIGHTS_KEYWORD_MIN_COUNT=5
 ```
 
 Use the private-key formatting documented in the Student Chatbot's `.env.example`.
@@ -801,6 +841,23 @@ cd ~/Documents/GitHub/ask_inglis_professor_v2/backend
   -p 'test_external_evidence_pipeline.py' -v
 ```
 
+### Insights Tests
+
+```bash
+cd ~/Documents/GitHub/ask_inglis_professor_v2/backend
+
+./venv/bin/python -m unittest discover \
+  -s ../tests \
+  -p 'test_keyword_insights.py' -v
+```
+
+In the Student Chatbot:
+
+```bash
+cd backend
+PYTHONPATH=. python3 -m pytest -q test_insights_keyword_publication.py
+```
+
 ### Student Frontend Build
 
 ```bash
@@ -882,7 +939,7 @@ AI verification must rely on actual cited passages rather than unsupported assum
 | External evidence in lecture claim review | Integrated; broader live testing pending |
 | GitHub bot feedback-resolution commit | Final verification pending |
 | Live deployment on the droplet | Live; redeploys on every push to main |
-| Learning Insights page | Implemented; detailed statistics withheld by privacy design |
+| Learning Insights page | Working: keyword counts from the masked chat log (section 3.7) |
 
 ---
 
@@ -995,6 +1052,7 @@ The professor login is an email and a password. The first account is created fro
 | Page loads but images or styles are missing | The frontend must be built with `VITE_BASE_PATH=/ask_inglis_professor/` |
 | Feedback inbox times out | `STUDENT_CHATBOT_TIMEOUT_SECONDS` (see section 13.3) and `STUDENT_CHATBOT_URL` |
 | Deploy run is red in GitHub Actions | Open the run and read the failing step |
+| Insights page says "Unable to load Insights (error 502 ...)" | `STUDENT_FEEDBACK_MODE=live`, `STUDENT_CHATBOT_URL` and the admin key in the droplet's `backend/.env`; restart the portal backend. Also check the chatbot backend is running and up to date |
 
 ---
 
