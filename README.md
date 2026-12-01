@@ -39,7 +39,7 @@ The proxy routes web addresses to the two applications on the droplet.
 |---|---|
 | https://inglis.gansonstreet.com/ask_inglis_professor/ | Professor Dashboard |
 | https://inglis.gansonstreet.com/ask_inglis_chatbot/ | Student Chatbot |
-| https://profapi.159-203-143-149.sslip.io | Professor backend (API only; the `/docs` pages are hidden) |
+| https://profapi.159-203-143-149.sslip.io | Professor backend (API only; the /docs pages are hidden) |
 | https://prof.159-203-143-149.sslip.io | Older Professor Dashboard address; it redirects to the new one |
 
 How the live site is deployed is described in section 19.
@@ -126,7 +126,7 @@ Professors can:
 
 The Professor Dashboard integrates with the University at Buffalo BullsAI API.
 
-> **Note: in the current setup the `BULLSAI_*` settings point to Gemini, not to BullsAI.** The settings keep their BullsAI names because the code talks to an OpenAI-compatible service, and Gemini offers one. `BULLSAI_BASE_URL` is Google's Gemini address, `BULLSAI_MODEL` is a Gemini model, and `BULLSAI_API_KEY` holds a Gemini key. BullsAI itself can only be reached from UB's network, so the live droplet cannot use it.
+> **Note:** in the current setup the `BULLSAI_*` settings point to Gemini, not to BullsAI. The settings keep their BullsAI names because the code talks to an OpenAI-compatible service, and Gemini offers one. `BULLSAI_BASE_URL` is Google's Gemini address, `BULLSAI_MODEL` is a Gemini model, and `BULLSAI_API_KEY` holds a Gemini key. BullsAI itself can only be reached from UB's network, so the live droplet cannot use it.
 
 BullsAI analyzes anatomical statements using retrieved reference evidence.
 
@@ -158,6 +158,25 @@ These controls support human oversight of lecture content.
 The professor workflow includes reviewed-document generation.
 
 After reviewing the lecture material, professors can generate and download a reviewed PDF.
+
+### 3.7 Learning Insights
+
+The Learning Insights page (`/professor/insights`) shows course-wide student activity without exposing any individual student, question or conversation.
+
+**How it works**
+
+- The browser calls `GET /professor/insights/summary?weeks=4` on the professor backend. The call needs the professor login token.
+- The professor backend calls the student chatbot's `/admin/insights` route with the shared admin key. The key stays on the server and never reaches the browser.
+- `student_feedback_client.py` checks the answer before it goes on. It accepts only two kinds of report:
+  1. `insufficient_anonymous_data`: every section is withheld.
+  2. `reviewed_snapshot_candidate`: one course-activity level for four completed weeks. The topic, quiz, guide, learning-gap and weekly sections stay empty.
+- Anything else is refused with a 502 error. This includes an `approved_aggregate_report`, because showing detailed topic, quiz or weekly statistics needs a separately reviewed reporting contract and approval from Dr. Inglis's side.
+
+**Why details are withheld.** The student chatbot has no login, so the app cannot verify that a minimum number of different students (10) contributed to a figure. Until that can be shown, the page says so instead of showing numbers.
+
+**Dev-only preview.** `GET /professor/insights/local-preview` returns activity bands (low, moderate, high, very high) per lecture and per week. It works only when `INSIGHTS_LOCAL_PREVIEW=1` is set, the request comes from the same computer, and the frontend runs in dev mode (`npm run dev`). It never works on the live site. Bands are interaction levels, not student counts or scores.
+
+**To show detailed statistics on the live site later**, all of these are needed: an approved reporting contract, a chatbot `/admin/insights` response that returns an `approved_aggregate_report`, the validation in `get_insights` extended to accept it, and the frontend adapter `insightsReportAdapter.js` (already written for that format).
 
 ---
 
@@ -862,7 +881,8 @@ AI verification must rely on actual cited passages rather than unsupported assum
 | BullsAI student feedback verification | Tested |
 | External evidence in lecture claim review | Integrated; broader live testing pending |
 | GitHub bot feedback-resolution commit | Final verification pending |
-| Live deployment on the droplet | Live; redeploys on every push to `main` |
+| Live deployment on the droplet | Live; redeploys on every push to main |
+| Learning Insights page | Implemented; detailed statistics withheld by privacy design |
 
 ---
 
