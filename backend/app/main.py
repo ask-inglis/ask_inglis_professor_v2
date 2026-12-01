@@ -3058,11 +3058,3 @@ from app.professor_insights_routes import build_professor_insights_router
 app.include_router(
     build_professor_insights_router(get_current_professor)
 )
-
-
-# Explicitly enabled localhost-only analytics preview.
-from app.professor_insights_preview_routes import build_insights_preview_router
-
-app.include_router(
-    build_insights_preview_router(get_current_professor)
-)
