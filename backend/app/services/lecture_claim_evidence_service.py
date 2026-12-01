@@ -39,15 +39,48 @@ def retrieve_lecture_claim_evidence(professor_id: int, claim_text: str) -> list[
     if os.getenv("EXTERNAL_EVIDENCE_ENABLED", "false").strip().casefold() not in {"true", "yes", "1"}:
         return evidence
 
-    try:
-        discovery = retrieve_external_evidence(claim_text.strip(), limit=EXTERNAL_EVIDENCE_LIMIT)
-        candidates = discovery.get("passages", [])
-        if not isinstance(candidates, list):
-            return evidence
-    except Exception:
-        # Keep PDF-only verification working if public sources are unavailable.
-        # Never include exception strings, which may contain sensitive URLs.
-        return evidence
+    # Search the original claim and, for nerve-supply claims,
+    # independently search the anatomical relationship.
+    import re
+
+    claim = claim_text.strip()
+    candidates = []
+
+    pattern = re.compile(
+        r"^(?:the\s+)?(.+?)\s+(?:is|are)\s+"
+        r"(?:(?:normally|primarily|mainly)\s+)?"
+        r"(?:supplied|innervated)\s+by\s+"
+        r"(?:the\s+)?[\w -]+?\s+nerve[.!]?$",
+        re.IGNORECASE,
+    )
+
+    searches = [claim]
+    match = pattern.fullmatch(claim)
+
+    if match:
+        subject = match.group(1).strip()
+        if 3 <= len(subject) <= 100:
+            searches.append(f"{subject} innervation")
+
+    results_by_query = []
+
+    for query in searches:
+        try:
+            result = retrieve_external_evidence(
+                query, limit=EXTERNAL_EVIDENCE_LIMIT
+            )
+            passages = result.get("passages", [])
+            if isinstance(passages, list):
+                results_by_query.append(passages)
+        except Exception:
+            continue
+
+    # Prioritize neutral evidence without changing existing limits.
+    if len(results_by_query) > 1:
+        candidates.extend(results_by_query[1][:2])
+
+    for group in results_by_query:
+        candidates.extend(group)
 
     seen = {str(p.get("passage_id")) for p in evidence if p.get("passage_id")}
     for item in candidates:
