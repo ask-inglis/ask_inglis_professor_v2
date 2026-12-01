@@ -459,9 +459,10 @@ export default function ProfessorInsights() {
               <div>
                 <strong>Student privacy is protected</strong>
                 <p>
-                  Individual conversations are never displayed. Analytics
-                  remain unavailable until minimum anonymous-contributor
-                  requirements can be verified.
+                  Individual conversations are never displayed. Detailed
+                  analytics stay unavailable until the minimum number of
+                  contributors can be verified. The student chatbot has no
+                  login, so this cannot be checked yet.
                 </p>
               </div>
             </div>
